@@ -194,6 +194,8 @@ class SOLVERCtx : public ts::Ctx<SOLVERCtx, DendroScalar, unsigned int> {
     DVec &get_primitive_vars();
 
     /**@brief: prints any messages to the terminal output. */
+    int highpass_norms(bool with_diff);
+
     int terminal_output();
 
     /**@brief: returns the async communication batch size. */

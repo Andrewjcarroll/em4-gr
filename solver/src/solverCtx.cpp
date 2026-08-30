@@ -16,6 +16,11 @@
 
 #include <ios>
 
+// true only during the final init_grid of initialize(): the seeded mode must
+// not feed the init-grid refinement loop
+static bool g_seed_active = false;
+static long g_seed_census[32] = {0};  // seeded nodes per octant level (local)
+
 #include "dendro.h"
 #include "derivs.h"
 #include "grDef.h"
@@ -812,8 +817,21 @@ int SOLVERCtx::initialize() {
               newGridPoints_g != oldGridPoints_g) &&
              (iterCount < max_iter));
 
-    // initialize the grid!
+    // initialize the grid! (the seeded mode, if any, goes in only here)
+    g_seed_active = true;
+    for (int l = 0; l < 32; l++) g_seed_census[l] = 0;
     this->init_grid();
+    g_seed_active = false;
+    if (dsolve::EM4_ID_NOISE_AMP != 0.0) {
+        long census_g[32];
+        MPI_Reduce(g_seed_census, census_g, 32, MPI_LONG, MPI_SUM, 0, m_uiMesh->getMPIGlobalCommunicator());
+        if (!m_uiMesh->getMPIRankGlobal()) {
+            std::cout << "[seed] amp " << dsolve::EM4_ID_NOISE_AMP << " period " << dsolve::EM4_ID_NOISE_PERIOD
+                      << " radius " << dsolve::EM4_ID_NOISE_RADIUS << " -> seeded nodes per level:";
+            for (int l = 0; l < 32; l++) if (census_g[l]) std::cout << "  L" << l << ": " << census_g[l];
+            std::cout << std::endl;
+        }
+    }
 
     // with the grid now defined, we can allocate the workspace for
     // derivatives
@@ -912,6 +930,31 @@ int SOLVERCtx::init_grid() {
                         // based on things
                         dsolve::initDataFuncToPhysCoords((double)x, (double)y,
                                                          (double)z, var);
+
+                        // seeded grid mode for the dissipation study: a
+                        // product of cos(2 pi n / P) along each axis, n the
+                        // global node index on the owner element's level (so
+                        // P = 2 is the Nyquist mode, P = 4 the 4dx mode of the
+                        // local grid), inside a box that should sit on one
+                        // refinement level; only on the final init_grid
+                        if (g_seed_active && dsolve::EM4_ID_NOISE_AMP != 0.0) {
+                            const double px = GRIDX_TO_X(x), py = GRIDY_TO_Y(y), pz = GRIDZ_TO_Z(z);
+                            const double R = dsolve::EM4_ID_NOISE_RADIUS;
+                            // smooth super-Gaussian window so the seed's
+                            // spectrum stays narrow (a hard box edge is
+                            // broadband and would swamp the d10 scorer)
+                            const double rr = std::sqrt(px * px + py * py + pz * pz) / R;
+                            if (rr < 1.6) {
+                                const double w = std::exp(-std::pow(rr, 6.0));
+                                const double P = dsolve::EM4_ID_NOISE_PERIOD;
+                                // global node index on the owner element's own level
+                                const double nx_ = x * eleOrder / len, ny_ = y * eleOrder / len, nz_ = z * eleOrder / len;
+                                const double m = std::cos(2.0 * M_PI * nx_ / P) * std::cos(2.0 * M_PI * ny_ / P) * std::cos(2.0 * M_PI * nz_ / P);
+                                for (unsigned int v = VAR::U_E0; v <= VAR::U_B2; v++)
+                                    var[v] += dsolve::EM4_ID_NOISE_AMP * w * m;
+                                if (rr < 1.0) g_seed_census[pNodes[ownerID].getLevel()]++;
+                            }
+                        }
 
                         for (unsigned int v = 0; v < dsolve::SOLVER_NUM_VARS;
                              v++)
@@ -1447,6 +1490,93 @@ DVec &SOLVERCtx::get_evolution_vars() { return m_var[CPU_EV]; }
 
 DVec &SOLVERCtx::get_constraint_vars() { return m_var[CPU_CV]; }
 
+/**
+ * Narrowband roughness diagnostic for the dissipation comparison: per block,
+ * on the active points whose stencil stays inside the block, the unscaled
+ * 8th and 10th central differences summed over the three axes (the KO6 and
+ * KO8 kernels, i.e. one and two orders above KO4) — eta_8 = ||d8 u|| / ||u||,
+ * eta_10 = ||d10 u|| / ||u||, both volume-weighted with the block's dV so an
+ * octree does not over-weight its refined regions. Unscaled (no 1/h^p) so the
+ * ratio measures Nyquist content in grid units, comparable across levels.
+ * Printed as "[hp]:" lines alongside the "[var]:" norms.
+ */
+int SOLVERCtx::highpass_norms(bool with_diff) {
+    if (!m_uiMesh->isActive()) return 0;
+    // pass 0 scores the field; pass 1 scores (field - analytic), which has no
+    // smooth-field floor: a seeded mode lives entirely in the difference
+    for (int pass = 0; pass < (with_diff ? 2 : 1); pass++) {
+    const VL src = pass == 0 ? VL::CPU_EV : VL::CPU_ANALYTIC_DIFF;
+    const VL dst = VL::CPU_EV_UZ_IN;  // scratch; the next rhs() re-unzips
+    this->unzip(m_var[src], m_var[dst], dsolve::SOLVER_ASYNC_COMM_K);
+    DendroScalar *uz[SOLVER_NUM_VARS];
+    m_var[dst].to_2d(uz);
+    const ot::Block *blkList     = m_uiMesh->getLocalBlockList().data();
+    const unsigned int numBlocks = m_uiMesh->getLocalBlockList().size();
+    const Point pt_min(dsolve::SOLVER_COMPD_MIN[0], dsolve::SOLVER_COMPD_MIN[1],
+                       dsolve::SOLVER_COMPD_MIN[2]);
+    const Point pt_max(dsolve::SOLVER_COMPD_MAX[0], dsolve::SOLVER_COMPD_MAX[1],
+                       dsolve::SOLVER_COMPD_MAX[2]);
+    const unsigned int PW = dsolve::SOLVER_PADDING_WIDTH;
+    // binomial weights of the 8th and 10th central differences
+    static const double c8[9]   = {1, -8, 28, -56, 70, -56, 28, -8, 1};
+    static const double c10[11] = {1, -10, 45, -120, 210, -252, 210, -120, 45, -10, 1};
+    // per var: {sum u^2, sum (d8 u)^2} on the d8 margin and {sum u^2,
+    // sum (d10 u)^2} on the d10 margin, all dV-weighted; each scorer keeps
+    // every active point its own stencil can reach
+    double loc[SOLVER_NUM_VARS][4], glb[SOLVER_NUM_VARS][4];
+    double ncell_loc[2] = {0.0, 0.0}, ncell_glb[2] = {0.0, 0.0};
+    for (unsigned int v = 0; v < SOLVER_NUM_VARS; v++)
+        loc[v][0] = loc[v][1] = loc[v][2] = loc[v][3] = 0.0;
+    for (unsigned int blk = 0; blk < numBlocks; blk++) {
+        const unsigned int offset = blkList[blk].getOffset();
+        const unsigned int nx = blkList[blk].getAllocationSzX();
+        const unsigned int ny = blkList[blk].getAllocationSzY();
+        const unsigned int nz = blkList[blk].getAllocationSzZ();
+        const double dx = blkList[blk].computeDx(pt_min, pt_max);
+        const double dy = blkList[blk].computeDy(pt_min, pt_max);
+        const double dz = blkList[blk].computeDz(pt_min, pt_max);
+        const double dV = dx * dy * dz;
+        const long sx = 1, sy = nx, sz2 = (long)nx * ny;
+        for (int sc = 0; sc < 2; sc++) {
+            const unsigned int r = sc == 0 ? 4 : 5;
+            const unsigned int b = std::max(PW, r);
+            if (nx < 2 * b + 1 || ny < 2 * b + 1 || nz < 2 * b + 1) continue;
+            const double *c  = sc == 0 ? c8 : c10;
+            const int rr     = (int)r;
+            for (unsigned int v = 0; v < SOLVER_NUM_VARS; v++) {
+                const double *u = uz[v] + offset;
+                double s0 = 0.0, sd = 0.0;
+                for (unsigned int k = b; k < nz - b; k++)
+                    for (unsigned int j = b; j < ny - b; j++)
+                        for (unsigned int i = b; i < nx - b; i++) {
+                            const long p = i + nx * (j + (long)ny * k);
+                            double d = 0.0;
+                            for (int m = -rr; m <= rr; m++)
+                                d += c[m + rr] * (u[p + m * sx] + u[p + m * sy] + u[p + m * sz2]);
+                            s0 += u[p] * u[p]; sd += d * d;
+                        }
+                loc[v][2 * sc] += s0 * dV; loc[v][2 * sc + 1] += sd * dV;
+            }
+            ncell_loc[sc] += (double)(nx - 2 * b) * (ny - 2 * b) * (nz - 2 * b);
+        }
+    }
+    MPI_Allreduce(loc, glb, 4 * SOLVER_NUM_VARS, MPI_DOUBLE, MPI_SUM, m_uiMesh->getMPICommunicator());
+    MPI_Allreduce(ncell_loc, ncell_glb, 2, MPI_DOUBLE, MPI_SUM, m_uiMesh->getMPICommunicator());
+    if (!(m_uiMesh->getMPIRank())) {
+        for (unsigned int i = 0; i < dsolve::SOLVER_NUM_CONSOLE_OUTPUT_VARS; i++) {
+            const unsigned int v = dsolve::SOLVER_CONSOLE_OUTPUT_VARS[i];
+            const double n8 = std::sqrt(glb[v][0]), n10 = std::sqrt(glb[v][2]);
+            std::cout << (pass == 0 ? "\t[hp]:   " : "\t[hpd]:  ") << std::setw(12) << SOLVER_VAR_NAMES[v]
+                      << " (|u|8, eta8, eta10, cells8, cells10) : \t ( " << n8 << ", "
+                      << (n8 > 0 ? std::sqrt(glb[v][1]) / n8 : 0.0) << ", "
+                      << (n10 > 0 ? std::sqrt(glb[v][3]) / n10 : 0.0) << ", "
+                      << (long)ncell_glb[0] << ", " << (long)ncell_glb[1] << ") " << std::endl;
+        }
+    }
+    }  // pass
+    return 0;
+}
+
 int SOLVERCtx::terminal_output() {
     if (m_uiMesh->isActive()) {
         std::streamsize ss = std::cout.precision();
@@ -1482,12 +1612,17 @@ int SOLVERCtx::terminal_output() {
             }
         }
 
+#ifndef EM4_COMPUTE_ANALYTICAL
+        this->highpass_norms(false);
+#endif
+
         // and then the difference to analytical!
 
 #ifdef EM4_COMPUTE_ANALYTICAL
 
     
         this->compute_analytical();
+        this->highpass_norms(true);
 
         char fName[256];
         sprintf(fName, "%s_ANALYTICAL_DIFF.csv",

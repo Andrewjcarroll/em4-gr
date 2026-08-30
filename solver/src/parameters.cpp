@@ -144,6 +144,9 @@ std::string SOLVER_DERIVTYPE_FIRST             = "E6";
 // for the element order; "KO4Matrix" etc. = matrix-form KO)
 std::string SOLVER_POSTRHS_FILTER              = "default";
 double EM4_ID_KWAVE                            = 1.0;
+double EM4_ID_NOISE_AMP                        = 0.0;
+double EM4_ID_NOISE_PERIOD                     = 4.0;
+double EM4_ID_NOISE_RADIUS                     = 5.0;
 std::string SOLVER_DERIVTYPE_SECOND            = "E6";
 std::vector<double> SOLVER_DERIV_FIRST_COEFFS  = {};
 std::vector<double> SOLVER_DERIV_SECOND_COEFFS = {};
@@ -740,6 +743,15 @@ void readParamFile(const char* inFile, MPI_Comm comm) {
     }
     if (file.contains("dsolve::EM4_ID_KWAVE")) {
         EM4_ID_KWAVE = file["dsolve::EM4_ID_KWAVE"].as_floating();
+    }
+    if (file.contains("dsolve::EM4_ID_NOISE_AMP")) {
+        EM4_ID_NOISE_AMP = file["dsolve::EM4_ID_NOISE_AMP"].as_floating();
+    }
+    if (file.contains("dsolve::EM4_ID_NOISE_PERIOD")) {
+        EM4_ID_NOISE_PERIOD = file["dsolve::EM4_ID_NOISE_PERIOD"].as_floating();
+    }
+    if (file.contains("dsolve::EM4_ID_NOISE_RADIUS")) {
+        EM4_ID_NOISE_RADIUS = file["dsolve::EM4_ID_NOISE_RADIUS"].as_floating();
     }
     if (file.contains("SOLVER_POSTRHS_FILTER")) {
         SOLVER_POSTRHS_FILTER = file["SOLVER_POSTRHS_FILTER"].as_string();

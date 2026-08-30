@@ -314,6 +314,12 @@ extern std::unique_ptr<dendroderivs::DendroDerivatives> SOLVER_DERIVS;
 extern std::string SOLVER_DERIVTYPE_FIRST;
 extern std::string SOLVER_POSTRHS_FILTER;
 extern double EM4_ID_KWAVE;
+// amplitude of the (-1)^(i+j+k) Nyquist seed added to E and B at t=0 (0 = off)
+extern double EM4_ID_NOISE_AMP;
+// period of the seeded mode in grid points (2 = Nyquist, 4 = 4dx) and the
+// half-width (physical) of the box it is seeded in
+extern double EM4_ID_NOISE_PERIOD;
+extern double EM4_ID_NOISE_RADIUS;
 extern std::string SOLVER_DERIVTYPE_SECOND;
 extern std::vector<double> SOLVER_DERIV_FIRST_COEFFS;
 extern std::vector<double> SOLVER_DERIV_SECOND_COEFFS;
