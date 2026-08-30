@@ -672,37 +672,26 @@ void solverrhs_compact_derivs(double **unzipVarsRHS, double **uZipVars,
     }
 
     // calculate the derivatives, on the copies if necessary
-    SOLVER_DERIVS->grad_x(grad_0_E0, E0_cpy, hx, sz, bflag);
-    SOLVER_DERIVS->grad_y(grad_1_E0, E0_cpy, hy, sz, bflag);  // needed
-    SOLVER_DERIVS->grad_z(grad_2_E0, E0_cpy, hz, sz, bflag);  // needed
-
-    SOLVER_DERIVS->grad_x(grad_0_E1, E1_cpy, hx, sz, bflag);  // needed
-    SOLVER_DERIVS->grad_y(grad_1_E1, E1_cpy, hy, sz, bflag);
-    SOLVER_DERIVS->grad_z(grad_2_E1, E1_cpy, hz, sz, bflag);  // needed
-
-    SOLVER_DERIVS->grad_x(grad_0_E2, E2_cpy, hx, sz, bflag);  // needed
-    SOLVER_DERIVS->grad_y(grad_1_E2, E2_cpy, hy, sz, bflag);  // needed
-    SOLVER_DERIVS->grad_z(grad_2_E2, E2_cpy, hz, sz, bflag);
-
-    SOLVER_DERIVS->grad_x(grad_0_B0, B0_cpy, hx, sz, bflag);
-    SOLVER_DERIVS->grad_y(grad_1_B0, B0_cpy, hy, sz, bflag);  // needed
-    SOLVER_DERIVS->grad_z(grad_2_B0, B0_cpy, hz, sz, bflag);  // needed
-
-    SOLVER_DERIVS->grad_x(grad_0_B1, B1_cpy, hx, sz, bflag);  // needed
-    SOLVER_DERIVS->grad_y(grad_1_B1, B1_cpy, hy, sz, bflag);
-    SOLVER_DERIVS->grad_z(grad_2_B1, B1_cpy, hz, sz, bflag);  // needed
-
-    SOLVER_DERIVS->grad_x(grad_0_B2, B2_cpy, hx, sz, bflag);  // needed
-    SOLVER_DERIVS->grad_y(grad_1_B2, B2_cpy, hy, sz, bflag);  // needed
-    SOLVER_DERIVS->grad_z(grad_2_B2, B2_cpy, hz, sz, bflag);
-
-    SOLVER_DERIVS->grad_x(grad_0_Phi, Phi_cpy, hx, sz, bflag);  // needed
-    SOLVER_DERIVS->grad_y(grad_1_Phi, Phi_cpy, hy, sz, bflag);  // needed
-    SOLVER_DERIVS->grad_z(grad_2_Phi, Phi_cpy, hz, sz, bflag);
-
-    SOLVER_DERIVS->grad_x(grad_0_Psi, Psi_cpy, hx, sz, bflag);
-    SOLVER_DERIVS->grad_y(grad_1_Psi, Psi_cpy, hy, sz, bflag);
-    SOLVER_DERIVS->grad_z(grad_2_Psi, Psi_cpy, hz, sz, bflag);
+    // one planned call per variable: the engine picks terminal (_last)
+    // shapes since nothing here feeds a mixed derivative; outputs are defined
+    // on the active region, which is all the equations, the bcs and the KO
+    // step read
+    {
+        using DD = dendroderivs::DendroDerivatives;
+        auto gs = [&](const double *u, double *gx, double *gy, double *gz) {
+            DD::DerivSet out;
+            out.x = gx; out.y = gy; out.z = gz;
+            SOLVER_DERIVS->grad_set(out, u, DD::DM_FIRST, hx, hy, hz, sz, bflag);
+        };
+        gs(E0_cpy, grad_0_E0, grad_1_E0, grad_2_E0);
+        gs(E1_cpy, grad_0_E1, grad_1_E1, grad_2_E1);
+        gs(E2_cpy, grad_0_E2, grad_1_E2, grad_2_E2);
+        gs(B0_cpy, grad_0_B0, grad_1_B0, grad_2_B0);
+        gs(B1_cpy, grad_0_B1, grad_1_B1, grad_2_B1);
+        gs(B2_cpy, grad_0_B2, grad_1_B2, grad_2_B2);
+        gs(Phi_cpy, grad_0_Phi, grad_1_Phi, grad_2_Phi);
+        gs(Psi_cpy, grad_0_Psi, grad_1_Psi, grad_2_Psi);
+    }
 
 
     dsolve::timer::t_deriv.stop();
@@ -784,7 +773,13 @@ void solverrhs_compact_derivs(double **unzipVarsRHS, double **uZipVars,
         // TODO: include more types of build options
 
         // TODO: support for CFD calculation of explicit KO derivs
+        // these 24 KO derivatives are recomputed by ko_apply below (filter()
+        // refills the workspaces; ko_accumulate never reads them), so they
+        // are dead work; EM4_SKIP_KO_DERIVS=1 drops them for the A/B
+        static const bool skip_ko_derivs = std::getenv("EM4_SKIP_KO_DERIVS") != nullptr;
+        if (!skip_ko_derivs) {
 #include "../gencode/solver_rhs_ko_deriv_calc.cpp.inc"
+        }
         dsolve::timer::t_deriv.stop();
 
         dsolve::timer::t_rhs.start();
