@@ -312,6 +312,8 @@ extern double SOLVER_GRID_MAX_Z;
 extern std::unique_ptr<dendroderivs::DendroDerivatives> SOLVER_DERIVS;
 
 extern std::string SOLVER_DERIVTYPE_FIRST;
+extern std::string SOLVER_POSTRHS_FILTER;
+extern double EM4_ID_KWAVE;
 extern std::string SOLVER_DERIVTYPE_SECOND;
 extern std::vector<double> SOLVER_DERIV_FIRST_COEFFS;
 extern std::vector<double> SOLVER_DERIV_SECOND_COEFFS;

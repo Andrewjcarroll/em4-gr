@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "rhs.h"
 
 #include "debugger_tools.h"
@@ -789,24 +790,21 @@ void solverrhs_compact_derivs(double **unzipVarsRHS, double **uZipVars,
         dsolve::timer::t_rhs.start();
 
         const double sigma = KO_DISS_SIGMA;
-
-        SOLVER_DERIVS->filter(E0, E_rhs0, grad_0_E0, grad_1_E0, grad_2_E0, hx,
-                              hy, hz, sigma, sz, bflag);
-        SOLVER_DERIVS->filter(E1, E_rhs1, grad_0_E1, grad_1_E1, grad_2_E1, hx,
-                              hy, hz, sigma, sz, bflag);
-        SOLVER_DERIVS->filter(E2, E_rhs2, grad_0_E2, grad_1_E2, grad_2_E2, hx,
-                              hy, hz, sigma, sz, bflag);
-
-        SOLVER_DERIVS->filter(B0, B_rhs0, grad_0_B0, grad_1_B0, grad_2_B0, hx,
-                              hy, hz, sigma, sz, bflag);
-        SOLVER_DERIVS->filter(B1, B_rhs1, grad_0_B1, grad_1_B1, grad_2_B1, hx,
-                              hy, hz, sigma, sz, bflag);
-        SOLVER_DERIVS->filter(B2, B_rhs2, grad_0_B2, grad_1_B2, grad_2_B2, hx,
-                              hy, hz, sigma, sz, bflag);
-        SOLVER_DERIVS->filter(Phi, Phi_rhs, grad_0_Phi, grad_1_Phi, grad_2_Phi, hx,
-                              hy, hz, sigma, sz, bflag);
-        SOLVER_DERIVS->filter(Psi, Psi_rhs, grad_0_Psi, grad_1_Psi, grad_2_Psi, hx,
-                              hy, hz, sigma, sz, bflag);
+        // matrix-form KO accumulates straight into the rhs (uniform sigma);
+        // EM4_KO_STENCIL_PATH=1 forces the workspace path for A/B
+        static const bool force_stencil = std::getenv("EM4_KO_STENCIL_PATH") != nullptr;
+        auto ko_apply = [&](const double* in, double* rhs, double* gx, double* gy, double* gz) {
+            if (!force_stencil && SOLVER_DERIVS->ko_accumulate(rhs, in, sigma, hx, hy, hz, sz, bflag)) return;
+            SOLVER_DERIVS->filter(in, rhs, gx, gy, gz, hx, hy, hz, sigma, sz, bflag);
+        };
+        ko_apply(E0, E_rhs0, grad_0_E0, grad_1_E0, grad_2_E0);
+        ko_apply(E1, E_rhs1, grad_0_E1, grad_1_E1, grad_2_E1);
+        ko_apply(E2, E_rhs2, grad_0_E2, grad_1_E2, grad_2_E2);
+        ko_apply(B0, B_rhs0, grad_0_B0, grad_1_B0, grad_2_B0);
+        ko_apply(B1, B_rhs1, grad_0_B1, grad_1_B1, grad_2_B1);
+        ko_apply(B2, B_rhs2, grad_0_B2, grad_1_B2, grad_2_B2);
+        ko_apply(Phi, Phi_rhs, grad_0_Phi, grad_1_Phi, grad_2_Phi);
+        ko_apply(Psi, Psi_rhs, grad_0_Psi, grad_1_Psi, grad_2_Psi);
 
         dsolve::timer::t_rhs.stop();
     }

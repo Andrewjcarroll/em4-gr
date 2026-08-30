@@ -140,6 +140,10 @@ unsigned int SOLVER_CURRENT_RK_STEP            = 0;
 double* SOLVER_DERIV_WORKSPACE                 = nullptr;
 
 std::string SOLVER_DERIVTYPE_FIRST             = "E6";
+// post-RHS dissipation filter by registry name ("default" = the KO stencil
+// for the element order; "KO4Matrix" etc. = matrix-form KO)
+std::string SOLVER_POSTRHS_FILTER              = "default";
+double EM4_ID_KWAVE                            = 1.0;
 std::string SOLVER_DERIVTYPE_SECOND            = "E6";
 std::vector<double> SOLVER_DERIV_FIRST_COEFFS  = {};
 std::vector<double> SOLVER_DERIV_SECOND_COEFFS = {};
@@ -734,6 +738,12 @@ void readParamFile(const char* inFile, MPI_Comm comm) {
     if (file.contains("SOLVER_DERIVTYPE_FIRST")) {
         SOLVER_DERIVTYPE_FIRST = file["SOLVER_DERIVTYPE_FIRST"].as_string();
     }
+    if (file.contains("dsolve::EM4_ID_KWAVE")) {
+        EM4_ID_KWAVE = file["dsolve::EM4_ID_KWAVE"].as_floating();
+    }
+    if (file.contains("SOLVER_POSTRHS_FILTER")) {
+        SOLVER_POSTRHS_FILTER = file["SOLVER_POSTRHS_FILTER"].as_string();
+    }
 
     if (file.contains("SOLVER_DERIVTYPE_SECOND")) {
         SOLVER_DERIVTYPE_SECOND = file["SOLVER_DERIVTYPE_SECOND"].as_string();
@@ -802,7 +812,8 @@ void readParamFile(const char* inFile, MPI_Comm comm) {
         SOLVER_DERIV_FIRST_COEFFS, SOLVER_DERIV_SECOND_COEFFS,
         SOLVER_DERIV_FIRST_MATID, SOLVER_DERIV_SECOND_MATID,
         SOLVER_INMATFILT_FIRST, SOLVER_INMATFILT_SECOND,
-        SOLVER_INMATFILT_FIRST_COEFFS, SOLVER_INMATFILT_SECOND_COEFFS);
+        SOLVER_INMATFILT_FIRST_COEFFS, SOLVER_INMATFILT_SECOND_COEFFS,
+        SOLVER_POSTRHS_FILTER);
 
     // TODO: COMPD_MIN, COMPD_MAX should be GRID_MIN and GRID_MAX, not settable
     // by user
@@ -1064,6 +1075,8 @@ void dumpParamFile(std::ostream& sout, int root, MPI_Comm comm) {
         sout << PRPL << "\t SOLVER_DERIVTYPE_FIRST:  " << SOLVER_DERIVTYPE_FIRST
              << std::endl;
         sout << PRPL << "\t SOLVER_DERIVTYPE_SECOND: " << SOLVER_DERIVTYPE_SECOND
+             << std::endl;
+        sout << PRPL << "\t SOLVER_POSTRHS_FILTER:   " << SOLVER_POSTRHS_FILTER
              << std::endl;
 
         sout << PRPL << "\t SOLVER_DERIV_FIRST_COEFFS:  ";
