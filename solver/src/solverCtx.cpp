@@ -1592,8 +1592,8 @@ int SOLVERCtx::terminal_output() {
                 }
 
                 fileDiff << l_min << "," << l_max << "," << l2_norm << ","
-                         << rmse << "," << nrmse << "," << mae << "," << ","
-                         << l2_integrated;
+                         << rmse << "," << nrmse << "," << mae << ","
+                         << l2_integrated << ",";
                 fileDiff.close();
             }
         }
