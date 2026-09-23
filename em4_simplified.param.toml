@@ -210,10 +210,20 @@ SOLVER_INMATFILT_SECOND_COEFFS = [0.5]
 # param type: semivariant | data type: unsigned int | default: 1 | min: 0 | max: 3
 "dsolve::SOLVER_RK_TYPE" = 1
 
-# Compact KO selection (independent of the first-derivative implementation)
+# Dissipation method: "compact_ko", "hybrid_ko", "explicit_ko", or "none".
+# compact_ko: radius-1 CKO with interior-only gradients.
+# hybrid_ko: CKO where valid, fixed centered radius-2 KO2/3 in missing directions.
+# Both preserve physical boundary planes; neither selects the derivative family.
 "dsolve::SOLVER_DISSIPATION_METHOD" = "compact_ko"
+# Only "radius1" is supported, for both compact_ko and hybrid_ko.
 "dsolve::SOLVER_COMPACT_KO_SCHEME" = "radius1"
+# Legacy RHS derivative order only. The Dendro derivative path uses
+# SOLVER_DERIVTYPE_FIRST above (currently "E4", explicit fourth order).
 "dsolve::SOLVER_FD_ORDER" = 6
+# Optional explicit_ko filter order: 2, 4, 6, or 8.
+# Order 4 fits this file's element order 6 / padding 3; orders 6/8 need more padding.
+# This does not select or tune the fixed hybrid fallback.
+# "dsolve::SOLVER_EXPLICIT_KO_ORDER" = 4
 
 # @brief: Sigma value for Kreiss-Oliger dissipation
 # param type: semivariant | data type: double | default: 0.4 | min: 0.0 | max: 0.8
