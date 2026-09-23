@@ -60,7 +60,7 @@ extern unsigned int SOLVER_CURRENT_RK_STEP;
 extern double* SOLVER_DERIV_WORKSPACE;
 
 // Dissipation configuration is parsed by EM4; numerical operators live in Dendro.
-enum class DissipationMethod { ExplicitKO, CompactKO, None };
+enum class DissipationMethod { ExplicitKO, CompactKO, None, HybridKO };
 // Unset preserves the existing method of each RHS path.
 extern std::optional<DissipationMethod> SOLVER_DISSIPATION_METHOD;
 extern std::optional<unsigned int> SOLVER_EXPLICIT_KO_ORDER;

@@ -33,13 +33,16 @@ void add_field_dissipation(double* const* rhs, const double* const* u,
                            unsigned int bflag, DissipationMethod method) {
     if (method == DissipationMethod::None || KO_DISS_SIGMA == 0) return;
     for (unsigned int field = 0; field < 8; ++field) {
-        if (method == DissipationMethod::CompactKO) {
+        if (method == DissipationMethod::CompactKO ||
+            method == DissipationMethod::HybridKO) {
             // Only interior gradients are guaranteed; no gradient halo
             // exchange.
-            dendroderivs::add_compact_ko(rhs[field], u[field], du_x[field],
-                                         du_y[field], du_z[field], sz, hx, hy,
-                                         hz, pw, pw, bflag, KO_DISS_SIGMA,
-                                         SOLVER_COMPACT_KO_SCHEME);
+            const auto add_ko = method == DissipationMethod::HybridKO
+                                    ? dendroderivs::add_hybrid_ko
+                                    : dendroderivs::add_compact_ko;
+            add_ko(rhs[field], u[field], du_x[field], du_y[field], du_z[field],
+                   sz, hx, hy, hz, pw, pw, bflag, KO_DISS_SIGMA,
+                   SOLVER_COMPACT_KO_SCHEME);
         } else {
             // Explicit KO owns/overwrites these scratch arrays after RHS/BC
             // use.

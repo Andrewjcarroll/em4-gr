@@ -706,12 +706,14 @@ void readParamFile(const char* inFile, MPI_Comm comm) {
             SOLVER_DISSIPATION_METHOD = DissipationMethod::ExplicitKO;
         else if (method == "compact_ko")
             SOLVER_DISSIPATION_METHOD = DissipationMethod::CompactKO;
+        else if (method == "hybrid_ko")
+            SOLVER_DISSIPATION_METHOD = DissipationMethod::HybridKO;
         else if (method == "none")
             SOLVER_DISSIPATION_METHOD = DissipationMethod::None;
         else
             throw std::invalid_argument(
-                "SOLVER_DISSIPATION_METHOD must be explicit_ko, compact_ko, or "
-                "none");
+                "SOLVER_DISSIPATION_METHOD must be explicit_ko, compact_ko, "
+                "hybrid_ko, or none");
     }
 #ifdef SOLVER_ENABLE_CUDA
     if (SOLVER_DISSIPATION_METHOD || file.contains(scheme_key))
@@ -1133,6 +1135,8 @@ void dumpParamFile(std::ostream& sout, int root, MPI_Comm comm) {
                        "derivatives=explicit_ko)"
                  : *SOLVER_DISSIPATION_METHOD == DissipationMethod::CompactKO
                      ? "compact_ko"
+                 : *SOLVER_DISSIPATION_METHOD == DissipationMethod::HybridKO
+                     ? "hybrid_ko (radius1 + fixed KO2/3 fallback)"
                  : *SOLVER_DISSIPATION_METHOD == DissipationMethod::ExplicitKO
                      ? "explicit_ko"
                      : "none")

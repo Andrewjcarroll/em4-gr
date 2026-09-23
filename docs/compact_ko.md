@@ -1,5 +1,25 @@
 # Compact Kreiss-Oliger dissipation
 
+## Hybrid KO
+
+Set `"dsolve::SOLVER_DISSIPATION_METHOD" = "hybrid_ko"` to retain radius-one
+CKO in each direction with valid neighboring gradients and fill missing internal
+face/edge/corner directions with centered radius-two KO2 at one third strength.
+The fallback is fixed: `SOLVER_EXPLICIT_KO_ORDER` does not control hybrid KO.
+Both terms have leading smooth behavior `-sigma*h^3*u''''/48` for exact gradients.
+`KO_DISS_SIGMA` controls both; `SOLVER_COMPACT_KO_SCHEME` remains `radius1`.
+
+Dendro performs mutually exclusive directional selection without overwriting
+gradients. EM4 supplies all eight fields, boundary flags, and interior-only
+gradient validity. At least two populated field ghost layers are required.
+Physical boundary planes stay unchanged; fallback never reads physical ghosts.
+On very small blocks a direction with neither a valid CKO nor a valid centered
+fallback stencil remains unchanged. Existing compact, explicit, and none modes
+retain their behavior. AMR and long-time stability remain unvalidated; short-wave
+damping differs across the switch despite the matching leading smooth term.
+
+## Compact and explicit selection
+
 Select Compact KO independently of the first-derivative implementation:
 
 ```toml
