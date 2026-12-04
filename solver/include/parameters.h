@@ -321,6 +321,8 @@ extern double EM4_ID_NOISE_AMP;
 extern double EM4_ID_NOISE_PERIOD;
 extern double EM4_ID_NOISE_RADIUS;
 extern std::string SOLVER_DERIVTYPE_SECOND;
+extern unsigned int SOLVER_OUTER_GHOST_EXTRAP;
+extern bool SOLVER_OUTER_GHOST_KO;
 extern std::vector<double> SOLVER_DERIV_FIRST_COEFFS;
 extern std::vector<double> SOLVER_DERIV_SECOND_COEFFS;
 extern unsigned int SOLVER_DERIV_FIRST_MATID;

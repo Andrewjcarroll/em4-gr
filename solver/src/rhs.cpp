@@ -1,5 +1,6 @@
 #include <cstdlib>
 #include "rhs.h"
+#include "outer_ghost.h"
 
 #include "debugger_tools.h"
 #include "hadrhs.h"
@@ -608,6 +609,20 @@ void solverrhs_compact_derivs(double **unzipVarsRHS, double **uZipVars,
     const unsigned int PW = dsolve::SOLVER_PADDING_WIDTH;
     unsigned int n = sz[0] * sz[1] * sz[2];
 
+    // NOTE: SOLVER_OUTER_GHOST_EXTRAP overwrites the unzipped padding at
+    // physical faces (unzip refills it each stage); derivatives then treat the
+    // block as interior, the BCs still act on the face nodes (bflag), and the
+    // constraint output keeps the one-sided closures.
+    const unsigned int ghost_p = dsolve::SOLVER_OUTER_GHOST_EXTRAP;
+    const bool ghosts_filled =
+        ghost_p > 0 && bflag != 0 && outer_ghost_extrap_fits(sz, PW, ghost_p);
+    if (ghosts_filled)
+        for (unsigned int v = 0; v < dsolve::SOLVER_NUM_VARS; v++)
+            outer_ghost_extrap(&uZipVars[v][offset], sz, PW, bflag, ghost_p);
+    const unsigned int bflag_d  = ghosts_filled ? 0u : bflag;
+    const unsigned int bflag_ko =
+        ghosts_filled && !dsolve::SOLVER_OUTER_GHOST_KO ? bflag : bflag_d;
+
     dsolve::timer::t_deriv.start();
 
     const unsigned int BLK_SZ = n;
@@ -654,21 +669,21 @@ void solverrhs_compact_derivs(double **unzipVarsRHS, double **uZipVars,
         // pointer, if they are it'll do the filtering in place, otherwise it
         // will copy the output over and *then* apply to the copy
         SOLVER_DERIVS->filter(E0, E0_cpy, nullptr, nullptr, nullptr, hx, hy, hz,
-                              1.0, sz, bflag);
+                              1.0, sz, bflag_ko);
         SOLVER_DERIVS->filter(E1, E1_cpy, nullptr, nullptr, nullptr, hx, hy, hz,
-                              1.0, sz, bflag);
+                              1.0, sz, bflag_ko);
         SOLVER_DERIVS->filter(E2, E2_cpy, nullptr, nullptr, nullptr, hx, hy, hz,
-                              1.0, sz, bflag);
+                              1.0, sz, bflag_ko);
         SOLVER_DERIVS->filter(B0, B0_cpy, nullptr, nullptr, nullptr, hx, hy, hz,
-                              1.0, sz, bflag);
+                              1.0, sz, bflag_ko);
         SOLVER_DERIVS->filter(B1, B1_cpy, nullptr, nullptr, nullptr, hx, hy, hz,
-                              1.0, sz, bflag);
+                              1.0, sz, bflag_ko);
         SOLVER_DERIVS->filter(B2, B2_cpy, nullptr, nullptr, nullptr, hx, hy, hz,
-                              1.0, sz, bflag);
+                              1.0, sz, bflag_ko);
         SOLVER_DERIVS->filter(Phi, Phi_cpy, nullptr, nullptr, nullptr, hx, hy, hz,
-                              1.0, sz, bflag);
+                              1.0, sz, bflag_ko);
         SOLVER_DERIVS->filter(Psi, Psi_cpy, nullptr, nullptr, nullptr, hx, hy, hz,
-                              1.0, sz, bflag);
+                              1.0, sz, bflag_ko);
     }
 
     // calculate the derivatives, on the copies if necessary
@@ -681,7 +696,7 @@ void solverrhs_compact_derivs(double **unzipVarsRHS, double **uZipVars,
         auto gs = [&](const double *u, double *gx, double *gy, double *gz) {
             DD::DerivSet out;
             out.x = gx; out.y = gy; out.z = gz;
-            SOLVER_DERIVS->grad_set(out, u, DD::DM_FIRST, hx, hy, hz, sz, bflag);
+            SOLVER_DERIVS->grad_set(out, u, DD::DM_FIRST, hx, hy, hz, sz, bflag_d);
         };
         gs(E0_cpy, grad_0_E0, grad_1_E0, grad_2_E0);
         gs(E1_cpy, grad_0_E1, grad_1_E1, grad_2_E1);
@@ -789,8 +804,8 @@ void solverrhs_compact_derivs(double **unzipVarsRHS, double **uZipVars,
         // EM4_KO_STENCIL_PATH=1 forces the workspace path for A/B
         static const bool force_stencil = std::getenv("EM4_KO_STENCIL_PATH") != nullptr;
         auto ko_apply = [&](const double* in, double* rhs, double* gx, double* gy, double* gz) {
-            if (!force_stencil && SOLVER_DERIVS->ko_accumulate(rhs, in, sigma, hx, hy, hz, sz, bflag)) return;
-            SOLVER_DERIVS->filter(in, rhs, gx, gy, gz, hx, hy, hz, sigma, sz, bflag);
+            if (!force_stencil && SOLVER_DERIVS->ko_accumulate(rhs, in, sigma, hx, hy, hz, sz, bflag_ko)) return;
+            SOLVER_DERIVS->filter(in, rhs, gx, gy, gz, hx, hy, hz, sigma, sz, bflag_ko);
         };
         ko_apply(E0, E_rhs0, grad_0_E0, grad_1_E0, grad_2_E0);
         ko_apply(E1, E_rhs1, grad_0_E1, grad_1_E1, grad_2_E1);

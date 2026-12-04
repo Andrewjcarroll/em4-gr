@@ -11,3 +11,5 @@ cmake.check_cache
 temp_pars/
 
 L2_error/
+build_match/
+build_match*.log

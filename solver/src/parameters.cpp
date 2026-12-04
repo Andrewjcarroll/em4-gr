@@ -147,6 +147,14 @@ double EM4_ID_KWAVE                            = 1.0;
 double EM4_ID_NOISE_AMP                        = 0.0;
 double EM4_ID_NOISE_PERIOD                     = 4.0;
 double EM4_ID_NOISE_RADIUS                     = 5.0;
+// SOLVER_OUTER_GHOST_EXTRAP > 0: degree of the extrapolation that fills the
+// padding at physical faces, so derivatives use the interior operator there
+// (as BSSN_OUTER_GHOST_EXTRAP); 0: one-sided closures (default)
+unsigned int SOLVER_OUTER_GHOST_EXTRAP = 0;
+// with ghosts: KO also runs through them; false: KO keeps its wall rows
+// Experiment (DVK): the ghost switches are removed or made default after the
+// outer-boundary study.
+bool SOLVER_OUTER_GHOST_KO = false;
 std::string SOLVER_DERIVTYPE_SECOND            = "E6";
 std::vector<double> SOLVER_DERIV_FIRST_COEFFS  = {};
 std::vector<double> SOLVER_DERIV_SECOND_COEFFS = {};
@@ -753,6 +761,19 @@ void readParamFile(const char* inFile, MPI_Comm comm) {
     if (file.contains("dsolve::EM4_ID_NOISE_RADIUS")) {
         EM4_ID_NOISE_RADIUS = file["dsolve::EM4_ID_NOISE_RADIUS"].as_floating();
     }
+    if (file.contains("SOLVER_OUTER_GHOST_EXTRAP")) {
+        const auto p = file["SOLVER_OUTER_GHOST_EXTRAP"].as_integer();
+        if (p < 0 || p > 8) {
+            std::cerr << "SOLVER_OUTER_GHOST_EXTRAP must be 0-8" << std::endl;
+            exit(-1);
+        }
+        SOLVER_OUTER_GHOST_EXTRAP = (unsigned int)p;
+    }
+
+    if (file.contains("SOLVER_OUTER_GHOST_KO")) {
+        SOLVER_OUTER_GHOST_KO = file["SOLVER_OUTER_GHOST_KO"].as_boolean();
+    }
+
     if (file.contains("SOLVER_POSTRHS_FILTER")) {
         SOLVER_POSTRHS_FILTER = file["SOLVER_POSTRHS_FILTER"].as_string();
     }
@@ -1090,6 +1111,10 @@ void dumpParamFile(std::ostream& sout, int root, MPI_Comm comm) {
              << std::endl;
         sout << PRPL << "\t SOLVER_POSTRHS_FILTER:   " << SOLVER_POSTRHS_FILTER
              << std::endl;
+        sout << PRPL << "	 SOLVER_OUTER_GHOST_EXTRAP: " << SOLVER_OUTER_GHOST_EXTRAP
+             << std::endl;
+        sout << PRPL << "	 SOLVER_OUTER_GHOST_KO:     "
+             << (SOLVER_OUTER_GHOST_KO ? "on" : "off") << std::endl;
 
         sout << PRPL << "\t SOLVER_DERIV_FIRST_COEFFS:  ";
         for (const auto& val : SOLVER_DERIV_FIRST_COEFFS) sout << val << " ";
