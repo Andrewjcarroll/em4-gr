@@ -31,6 +31,43 @@ from collections import defaultdict
 FNAME_RE = re.compile(r"(?P<scheme>.+)_diff\.csv$")
 
 
+def read_diff_csv(path):
+    """Row dicts from an ANALYTICAL_DIFF csv.
+
+    Old builds wrote the constraint columns as a separate step,time record, so
+    lines were shifted against the header; those files are realigned.
+    """
+    with open(path, newline="") as f:
+        lines = list(csv.reader(f))
+    if not lines:
+        return []
+
+    def trimmed(ln):
+        ln = list(ln)
+        while ln and ln[-1].strip() == "":
+            ln.pop()
+        return ln
+
+    header = [h.strip() for h in trimmed(lines[0])]
+    # 7 stats per var: must match the writer in solverCtx.cpp
+    n_diff = 2 + 7 * sum(h.endswith("_DIFF_MIN") for h in header)
+    n_cons = len(header) - n_diff
+    body = [trimmed(ln) for ln in lines[1:]]
+    body = [ln for ln in body if ln]
+    if not (n_cons > 0 and body and len(body[0]) == n_diff):
+        return [dict(zip(header, ln)) for ln in body]
+    # old layout: diff record, then a step,time,constraints record
+    stream = [x for ln in body for x in ln]
+    rows, i = [], 0
+    while i + n_diff <= len(stream):
+        diff = stream[i:i + n_diff]
+        i += n_diff
+        cons = stream[i + 2:i + 2 + n_cons] if i + 2 + n_cons <= len(stream) else []
+        i += 2 + n_cons
+        rows.append(dict(zip(header, diff + cons)))
+    return rows
+
+
 def read_runs(results_dir):
     """{scheme: list-of-row-dicts} from <scheme>_diff.csv files."""
     runs = {}
@@ -38,11 +75,7 @@ def read_runs(results_dir):
         m = FNAME_RE.search(os.path.basename(path))
         if not m:
             continue
-        rows = []
-        with open(path, newline="") as f:
-            for raw in csv.DictReader(f):
-                rows.append({k.strip(): v for k, v in raw.items()
-                             if k is not None})
+        rows = read_diff_csv(path)
         if rows:
             runs[m.group("scheme")] = rows
     return runs
