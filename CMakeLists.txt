@@ -311,22 +311,28 @@ FetchContent_MakeAvailable(toml11)
 
 add_subdirectory(lib)
 
-# dendrolib source location -- settable with -DDENDRO_dendrolib_DIR=/path
-# (mirrors dendrogr's CMake). Defaults to the sibling dendrolib_dfvk_copy
-# checkout; if that path is not a directory, fall back to fetching from git.
-set(DENDRO_dendrolib_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../dendrolib_dfvk_copy"
-    CACHE PATH "Path to the local dendrolib source directory")
-set(DENDRO_dendrolib_GIT_TAG "experimental"
-    CACHE STRING "Git tag/branch/commit for dendrolib if fetched")
-if(IS_DIRECTORY ${DENDRO_dendrolib_DIR})
-  message(STATUS "EM4: using local dendrolib from: ${DENDRO_dendrolib_DIR}")
-  add_subdirectory(${DENDRO_dendrolib_DIR} dendrolib)
+# Allow developers to use a local dendrolib checkout.  Otherwise, fetch the
+# experimental branch automatically, following the same pattern as emda-gr.
+set(DENDRO_dendrolib_DIR "" CACHE PATH
+    "Path to a local dendrolib source directory (optional)")
+set(DENDRO_dendrolib_GIT_TAG "experimental" CACHE STRING
+    "Git tag, branch, or commit hash to fetch for dendrolib")
+
+if(IS_DIRECTORY "${DENDRO_dendrolib_DIR}")
+  message(STATUS
+          "Using user-provided dendrolib from: ${DENDRO_dendrolib_DIR}")
+  add_subdirectory("${DENDRO_dendrolib_DIR}" dendrolib)
 else()
-  message(STATUS "EM4: dendrolib not local, fetching (tag ${DENDRO_dendrolib_GIT_TAG})")
-  FetchContent_Declare(dendrolib
+  message(STATUS
+          "Dendrolib not found locally; fetching ${DENDRO_dendrolib_GIT_TAG}...")
+  FetchContent_Declare(
+    dendrolib
     GIT_REPOSITORY "https://github.com/dfvankomen/Dendro-5.01"
-    GIT_TAG ${DENDRO_dendrolib_GIT_TAG})
+    GIT_TAG "${DENDRO_dendrolib_GIT_TAG}")
   FetchContent_MakeAvailable(dendrolib)
+
+  set(DENDRO_dendrolib_DIR "${dendrolib_SOURCE_DIR}" CACHE INTERNAL
+      "Path to the fetched dendrolib source")
 endif()
 
 # then the subdirectory for the actual source of the project
