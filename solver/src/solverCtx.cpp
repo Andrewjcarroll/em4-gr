@@ -1733,12 +1733,15 @@ int SOLVERCtx::terminal_output() {
             }
         }
 
+#ifndef SOLVER_COMPUTE_CONSTRAINTS
+        // with constraints on, the constraint block below ends the row
         if (!(m_uiMesh->getMPIRankGlobal())) {
             std::ofstream fileDiff;
             fileDiff.open(fName, std::ofstream::app);
             fileDiff << std::endl;
             fileDiff.close();
         }
+#endif
 
 #endif
 
@@ -1774,21 +1777,26 @@ int SOLVERCtx::terminal_output() {
                 std::cout << " (min, max, l2, l2_int) : \t ( " << l_min << ", "
                           << l_max << ", " << l2_norm << ", " << l2_integrated
                           << ") " << std::endl;
-
-                // write to file
+            }
+#ifdef EM4_COMPUTE_ANALYTICAL
+            // same row as the diff columns, matching the header
+            if (!(m_uiMesh->getMPIRankGlobal())) {
                 std::ofstream fileDiff;
                 fileDiff.open(fName, std::ofstream::app);
-
-                if (i == 0) {
-                    fileDiff << this->m_uiTinfo._m_uiStep << ","
-                             << this->m_uiTinfo._m_uiT << ",";
-                }
-
                 fileDiff << l_min << "," << l_max << "," << l2_norm << ","
                          << l2_integrated << ",";
                 fileDiff.close();
             }
+#endif
         }
+#ifdef EM4_COMPUTE_ANALYTICAL
+        if (!(m_uiMesh->getMPIRankGlobal())) {
+            std::ofstream fileDiff;
+            fileDiff.open(fName, std::ofstream::app);
+            fileDiff << std::endl;
+            fileDiff.close();
+        }
+#endif
 
 
 #endif
